@@ -210,7 +210,7 @@
     <p class="note">추적이 끝나면 선택했던 클립에 바로 들어가요. 속성·부드럽게를 바꾼 뒤 "다시 적용"을 누르면 다시 추적하지 않고 값만 바뀌어요. 같은 추적을 다른 클립에 넣을 때도 그 클립을 선택하고 "다시 적용".</p>
     <p class="note">무늬가 뚜렷한 곳(얼굴, 로고, 글자, 모서리)을 지정할수록 잘 따라가요. 추적하는 동안 재생헤드가 움직이고 위쪽 트랙이 잠깐 꺼졌다가 끝나면 원래대로 돌아와요.</p>
   </section>
-  <!-- 이모지 탭 (v1.7.5): 원래 색 그대로 그림으로 넣기 -->
+  <!-- 이모지 탭 (v1.7.5): 원래 색 그대로 그림으로 넣기 · v1.7.6: 이모지 자체 움직임 -->
   <section id="tab-emoji" class="pane split">
     <div class="sTop">
       <div class="emFind"><input id="emSearch" placeholder="이모지 검색 (하트, 웃음, 불, fire …)"><button class="mFindX" id="emSearchX" title="지우기">×</button></div>
@@ -218,6 +218,7 @@
       <div class="opts compact emOpts">
         <div class="row"><label>크기</label><div class="seg" id="emSize"><button data-v="s">작게</button><button data-v="m">보통</button><button data-v="l">크게</button><button data-v="full">화면 꽉</button></div></div>
         <div class="row"><label>위치</label><div class="pivGrid" id="emPos"></div><span class="hint" id="emPosLbl"></span><button class="chipA" id="emFace" title="지금 화면에서 얼굴을 찾아 그 옆에 놓아요">얼굴 옆</button></div>
+        <div class="row"><label>움직임</label><div class="seg" id="emAnim"><button data-v="off" title="이모지 자체를 움직이게 하지 않아요 (정지 그림)">없음</button><button data-v="auto" title="구글 움직이는 이모지가 있으면 그것, 없으면 직접 만든 움직임">자동</button><button data-v="own" title="이 컴퓨터 이모지 그대로, 종류에 맞는 움직임(불은 일렁임, 하트는 두근…)">직접 만든 것</button></div></div>
         <div class="row"><label>모션</label><div class="seg" id="emMotion"><button data-v="none">없음</button><button data-v="pop">팝</button><button data-v="thud">쾅</button><button data-v="bounce">통통</button><button data-v="shake">흔들</button></div></div>
         <div class="row"><label>길이</label><div class="seg" id="emLen"><button data-v="clip" title="선택한 클립 길이에 맞춰 (선택이 없으면 재생헤드부터 3초)">선택 클립</button><button data-v="ph">재생헤드부터 3초</button></div></div>
       </div>
@@ -226,6 +227,7 @@
       <div class="emHead" id="emHead"></div>
       <div class="emGrid" id="emGrid"></div>
       <p class="note">누르면 투명 배경 그림(PNG)으로 만들어 위쪽 빈 트랙에 넣어요 · 원래 색 그대로 · 우클릭: ★ 즐겨찾기 · 이모지 모양은 이 컴퓨터의 기본 이모지예요</p>
+      <p class="note">▶ 표시: 구글 움직이는 이모지가 있는 것 · 그 그림은 Google Noto Emoji Animation (CC BY 4.0) 이라 영상 설명 등에 출처를 적어 주세요</p>
     </div>
   </section>
 </main>

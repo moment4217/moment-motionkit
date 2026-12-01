@@ -556,3 +556,9 @@ body.vbar .miniDur { display: none; }
 .tab { white-space: nowrap; }
 @media (max-width: 340px) { .tab { padding: 4px 5px; font-size: 11px; } }
 @media (max-width: 340px) { header .icon { padding: 2px 5px; } header { gap: 4px; } .tabs { gap: 1px; } }
+
+/* ---------- v1.7.6: 움직이는 이모지 ---------- */
+.em.g::before { content: '▶'; position: absolute; left: 2px; bottom: 1px; font-size: 7px; color: #7fb2ff; font-family: sans-serif; opacity: .85; }
+.emTip .anim { width: 88px; height: 88px; margin: 0 auto 2px; display: flex; align-items: center; justify-content: center; }
+.emTip .anim canvas, .emTip .anim svg { width: 88px !important; height: 88px !important; }
+.emTip i { display: block; font-style: normal; font-size: 10.5px; color: #9fb7e8; margin: 1px 0; }

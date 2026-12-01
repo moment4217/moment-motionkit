@@ -5,7 +5,7 @@
   var cep = window.__adobe_cep__;
   var FORCE_MINI = !!window.MK_FORCE_MINI;          // mini.html (별도 미니 패널)
   var MAIN_ID = 'com.moment.motionkit.main';
-  var RUN = window.MK_RUNNING || { v: '1.7.5', src: 'bundled' };
+  var RUN = window.MK_RUNNING || { v: '1.7.6', src: 'bundled' };
   var VERSION = 'v' + RUN.v;
   var SRCNAME = { online: '방금 자동 업데이트됨', cache: '저장된 업데이트', bundled: '설치본' };
 
@@ -190,6 +190,13 @@
     "재생헤드부터 3초": "3s from playhead",
     "선택한 클립 길이에 맞춰 (선택이 없으면 재생헤드부터 3초)": "Matches the selected clip (no selection: 3s from the playhead)",
     "누르면 투명 배경 그림(PNG)으로 만들어 위쪽 빈 트랙에 넣어요 · 원래 색 그대로 · 우클릭: ★ 즐겨찾기 · 이모지 모양은 이 컴퓨터의 기본 이모지예요": "Click to insert as a transparent PNG on a free track above · keeps its colors · right-click: ★ favorite · uses this computer's emoji style",
+    "움직임": "Animate",
+    "자동": "Auto",
+    "직접 만든 것": "Built-in",
+    "이모지 자체를 움직이게 하지 않아요 (정지 그림)": "The emoji itself does not move (still image)",
+    "구글 움직이는 이모지가 있으면 그것, 없으면 직접 만든 움직임": "Google's animated emoji when there is one, otherwise the built-in motion",
+    "이 컴퓨터 이모지 그대로, 종류에 맞는 움직임(불은 일렁임, 하트는 두근…)": "This computer's emoji with a matching motion (fire flickers, hearts beat…)",
+    "▶ 표시: 구글 움직이는 이모지가 있는 것 · 그 그림은 Google Noto Emoji Animation (CC BY 4.0) 이라 영상 설명 등에 출처를 적어 주세요": "▶ mark: has a Google animated emoji · those are Google Noto Emoji Animation (CC BY 4.0), please credit them (e.g. in the video description)",
     "왼쪽 위": "Top left",
     "위": "Top",
     "오른쪽 위": "Top right",
@@ -2470,7 +2477,7 @@
   var EM_MOTION = { pop: 'popup', thud: 'thud', bounce: 'bouncepop', shake: 'shake' };
   var EM_POS_KO = ['왼쪽 위', '위', '오른쪽 위', '왼쪽', '가운데', '오른쪽', '왼쪽 아래', '아래', '오른쪽 아래'];
   var EM_POS_EN = ['Top left', 'Top', 'Top right', 'Left', 'Center', 'Right', 'Bottom left', 'Bottom', 'Bottom right'];
-  function emO() { if (!opts.em) opts.em = { size: 'm', pos: 2, face: false, motion: 'pop', len: 'clip' }; return opts.em; }
+  function emO() { if (!opts.em) opts.em = { size: 'm', pos: 2, face: false, motion: 'pop', len: 'clip', anim: 'auto' }; if (!opts.em.anim) opts.em.anim = 'auto'; return opts.em; }
   function emName(e) { return isEn() ? e.en : e.ko; }
   function emCats() {
     if (!emCatsEl || !EMJ) return;
@@ -2498,7 +2505,7 @@
     }
     var favs = S.emFavs || [];
     list.slice(0, 600).forEach(function (e) {
-      var b = document.createElement('button'); b.className = 'em noTr' + (favs.indexOf(e.c) >= 0 ? ' fav' : ''); b.textContent = e.c;
+      var b = document.createElement('button'); b.className = 'em noTr' + (favs.indexOf(e.c) >= 0 ? ' fav' : '') + (emO().anim === 'auto' && notoFor(e.c) ? ' g' : ''); b.textContent = e.c;
       b.title = emName(e) + (isEn() ? '' : ' · ' + e.en) + LL('\n클릭: 넣기 · 우클릭: ★ 즐겨찾기', '\nClick: insert · Right-click: ★ favorite');
       b.addEventListener('click', function () { insertEmoji(e, b); });
       b.addEventListener('contextmenu', function (ev) { ev.preventDefault(); emToggleFav(e.c); });
@@ -2515,25 +2522,22 @@
     status(i >= 0 ? LL('★ 즐겨찾기에서 뺐어요', 'Removed from ★ favorites') : LL('✓ ★ 즐겨찾기에 넣었어요', '✓ Added to ★ favorites'), 'ok');
   }
   function emTipShow(b, e) {
-    if (!emTip) { emTip = document.createElement('div'); emTip.className = 'emTip'; emTip.innerHTML = '<div class="big noTr"></div><b class="noTr"></b><small></small>'; document.body.appendChild(emTip); }
+    if (!emTip) { emTip = document.createElement('div'); emTip.className = 'emTip'; emTip.innerHTML = '<div class="big noTr"></div><div class="anim"></div><b class="noTr"></b><i></i><small></small>'; document.body.appendChild(emTip); }
     emTip.querySelector('.big').textContent = e.c; emTip.querySelector('b').textContent = emName(e);
     emTip.querySelector('small').textContent = (isEn() ? '' : e.en + ' · ') + LL('클릭: 넣기 · 우클릭: ★', 'Click: insert · Right-click: ★');
+    emPreview(e);
     emTip.classList.add('show');
     var r = b.getBoundingClientRect(), tw = 150, th = emTip.offsetHeight;
     var x = Math.max(4, Math.min(window.innerWidth - tw - 4, r.left + r.width / 2 - tw / 2)), y = r.bottom + 6;
     if (y + th > window.innerHeight - 4) y = Math.max(4, r.top - th - 6);
     emTip.style.left = x + 'px'; emTip.style.top = y + 'px';
   }
-  function emTipHide() { if (emTip) emTip.classList.remove('show'); }
+  function emTipHide() { if (emTip) emTip.classList.remove('show'); emPreviewStop(); }
   /* 이모지 → 투명 PNG (이 컴퓨터의 컬러 이모지 글꼴). 같은 이모지는 한 번만 만든다 */
-  async function emojiPng(ch) {
-    var p = await rawCall('mk_paths');
-    if (!p.ok) return null;
-    var N = 512, path = p.dir.replace(/\\/g, '/') + '/mmk_emoji_' + EMJ.code(ch) + '_' + N + 'x' + N + '.png';
-    var CF = window.cep, mono = false;
+  /* 이모지 → 512px 캔버스 (이모지가 가운데 92%), mono = 컬러로 안 그려짐 */
+  function emojiCanvas(ch, N) {
+    N = N || 512;
     try {
-      var st = CF && CF.fs && CF.fs.stat ? CF.fs.stat(path) : { err: 1 };
-      if (st && st.err === 0) return { path: path, size: N, mono: false };
       var c = document.createElement('canvas'); c.width = c.height = N;
       var g = c.getContext('2d');
       g.font = Math.round(N * 0.78) + 'px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", "Segoe UI Symbol", sans-serif';
@@ -2547,13 +2551,169 @@
         if ((x & 3) === 0 && (y & 3) === 0 && Math.max(d[k], d[k + 1], d[k + 2]) - Math.min(d[k], d[k + 1], d[k + 2]) > 40) colored++;
       }
       if (x1 < 0) return null;
-      mono = colored < 3;
       var bw = x1 - x0 + 1, bh = y1 - y0 + 1, sc = (N * 0.92) / Math.max(bw, bh);
       var c2 = document.createElement('canvas'); c2.width = c2.height = N;
       c2.getContext('2d').drawImage(c, x0, y0, bw, bh, (N - bw * sc) / 2, (N - bh * sc) / 2, bw * sc, bh * sc);
-      if (CF && CF.fs && CF.fs.writeFile) CF.fs.writeFile(path, c2.toDataURL('image/png').split(',')[1], CF.encoding ? CF.encoding.Base64 : 'Base64');
+      return { c: c2, mono: colored < 3 };
     } catch (e) { return null; }
-    return { path: path, size: N, mono: mono };
+  }
+  async function emojiPng(ch) {
+    var p = await rawCall('mk_paths');
+    if (!p.ok) return null;
+    var N = 512, path = p.dir.replace(/\\/g, '/') + '/mmk_emoji_' + EMJ.code(ch) + '_' + N + 'x' + N + '.png';
+    var CF = window.cep;
+    try {
+      var st = CF && CF.fs && CF.fs.stat ? CF.fs.stat(path) : { err: 1 };
+      if (st && st.err === 0) return { path: path, size: N, mono: false };
+      var em = emojiCanvas(ch, N);
+      if (!em) return null;
+      if (CF && CF.fs && CF.fs.writeFile) CF.fs.writeFile(path, em.c.toDataURL('image/png').split(',')[1], CF.encoding ? CF.encoding.Base64 : 'Base64');
+      return { path: path, size: N, mono: em.mono };
+    } catch (e) { return null; }
+  }
+
+  /* ---------- v1.7.6: 움직이는 이모지 ----------
+   * 구글 Noto 움직이는 이모지(Lottie, CC BY 4.0)가 있으면 그걸, 없으면 직접 만든 움직임(MKAnim, engine.js)으로
+   * 한 바퀴를 프레임으로 그려 번호 붙은 PNG 묶음으로 저장 → 프리미어에서 한 클립으로 가져와 클립 길이만큼 이어 붙인다.
+   * 묶음은 한 바퀴의 정수배라 이어 붙인 곳에서 끊기지 않는다. 같은 이모지·크기·프레임 속도면 다시 쓴다. */
+  var ANIM = window.MKAnim;
+  var NOTO_API = 'https://googlefonts.github.io/noto-emoji-animation/data/api.json';
+  function notoUrl(code) { return 'https://fonts.gstatic.com/s/e/notoemoji/latest/' + code + '/lottie.json'; }
+  var notoSet = null, notoLoading = null, lottieMem = {};
+  function xhrText(url, ms) {
+    return new Promise(function (res) {
+      var x = new XMLHttpRequest(), done = false;
+      var tm = setTimeout(function () { if (!done) { done = true; try { x.abort(); } catch (e) {} res(null); } }, ms || 8000);
+      x.onreadystatechange = function () {
+        if (x.readyState !== 4 || done) return;
+        done = true; clearTimeout(tm); res(x.status === 200 && x.responseText ? x.responseText : null);
+      };
+      try { x.open('GET', url, true); x.send(); } catch (e) { done = true; clearTimeout(tm); res(null); }
+    });
+  }
+  /* 구글 파일 이름: 코드포인트를 _ 로 (예: 1f525, 2764_fe0f) */
+  function notoCode(ch, keepFE) {
+    var out = [];
+    for (var i = 0; i < ch.length; i++) { var c = ch.codePointAt(i); if (c > 0xffff) i++; if (c !== 0xfe0f || keepFE) out.push(c.toString(16)); }
+    return out.join('_');
+  }
+  function loadNotoList() {
+    if (notoSet) return Promise.resolve(notoSet);
+    if (notoLoading) return notoLoading;
+    try {
+      var c = JSON.parse(localStorage.getItem('mmk.notoAnim') || 'null');
+      if (c && c.list && c.list.length && Date.now() - c.t < 7 * 864e5) { notoSet = {}; c.list.forEach(function (k) { notoSet[k] = 1; }); return Promise.resolve(notoSet); }
+    } catch (e) {}
+    notoLoading = xhrText(NOTO_API, 8000).then(function (txt) {
+      notoLoading = null;
+      var list = [];
+      try { (JSON.parse(txt).icons || []).forEach(function (ic) { if (ic && ic.codepoint) list.push(String(ic.codepoint).toLowerCase()); }); } catch (e) { list = []; }
+      if (list.length) {
+        notoSet = {}; list.forEach(function (k) { notoSet[k] = 1; });
+        try { localStorage.setItem('mmk.notoAnim', JSON.stringify({ t: Date.now(), list: list })); } catch (e) {}
+      }
+      return notoSet;
+    });
+    return notoLoading;
+  }
+  /* 구글 움직이는 이모지 코드: 있으면 코드, 목록에 없으면 null, 목록을 아직 못 받았으면 undefined (그냥 받아 봄) */
+  function notoFor(ch) {
+    if (!notoSet) return undefined;
+    var a = notoCode(ch, true), b = notoCode(ch, false);
+    return notoSet[a] ? a : notoSet[b] ? b : null;
+  }
+  function fsRead(path) {
+    var CF = window.cep;
+    try { var r = CF.fs.readFile(path); return r && r.err === 0 ? r.data : null; } catch (e) { return null; }
+  }
+  function fsDir(path) { var CF = window.cep; try { if (CF.fs.stat(path).err !== 0) CF.fs.makedir(path); } catch (e) {} }
+  async function notoLottie(ch, dir) {
+    if (!window.lottie) return null;
+    var code = notoFor(ch), tries = code === undefined ? [notoCode(ch, true), notoCode(ch, false)] : code ? [code] : [];
+    for (var i = 0; i < tries.length; i++) {
+      var k = tries[i];
+      if (i && k === tries[0]) continue;
+      if (lottieMem[k]) return { code: k, json: lottieMem[k] };
+      var file = dir + '/anim/noto_' + k + '.json', txt = fsRead(file), fromNet = false;
+      if (!txt) { txt = await xhrText(notoUrl(k), 10000); fromNet = true; }
+      var j = null;
+      try { j = JSON.parse(txt); } catch (e) { j = null; }
+      if (!j || !j.layers || !(j.op > j.ip)) continue;
+      if (fromNet) { fsDir(dir + '/anim'); try { window.cep.fs.writeFile(file, txt); } catch (e) {} }
+      lottieMem[k] = j;
+      return { code: k, json: j };
+    }
+    return null;
+  }
+  function pad5(n) { return ('0000' + n).slice(-5); }
+  /* 움직이는 이모지 PNG 묶음 만들기. 결과: { first, key, count, N, fill, src: 'google'|'own', kind, mono } */
+  async function animSeq(e, mode, fps, needSec, px, dir) {
+    var lot = mode === 'own' ? null : await notoLottie(e.c, dir);
+    var kind = ANIM.kindFor(e), fill = lot ? 0.92 : ANIM.FILL;
+    var N = Math.max(192, Math.min(1024, Math.ceil(px / fill / 32) * 32));
+    var anim = null, glyph = null, loopSec, cv = document.createElement('canvas');
+    cv.width = cv.height = N;
+    var g = cv.getContext('2d');
+    if (lot) {
+      anim = window.lottie.loadAnimation({ renderer: 'canvas', loop: false, autoplay: false, animationData: JSON.parse(JSON.stringify(lot.json)),
+                                           rendererSettings: { context: g, clearCanvas: true, preserveAspectRatio: 'xMidYMid meet' } });
+      loopSec = anim.totalFrames / anim.frameRate;
+    } else {
+      glyph = emojiCanvas(e.c, 512);
+      if (!glyph) return null;
+      loopSec = ANIM.sec(kind);
+    }
+    var loopN = Math.max(2, Math.round(loopSec * fps));
+    var reps = Math.max(1, Math.round(Math.min(Math.max(needSec, loopSec), 6) / (loopN / fps)));
+    var count = reps * loopN;
+    var key = 'mmkA_' + (lot ? 'g' + lot.code.replace(/_/g, '-') : 'o' + EMJ.code(e.c) + kind) + '_' + N + '_' + Math.round(fps * 100) + '_' + count;
+    var sub = dir + '/anim/' + key, first = sub + '/' + key + '_' + pad5(0) + '.png', last = sub + '/' + key + '_' + pad5(count - 1) + '.png';
+    var CF = window.cep, B64 = CF.encoding ? CF.encoding.Base64 : 'Base64';
+    var out = { first: first, key: key, count: count, N: N, fill: fill, src: lot ? 'google' : 'own', kind: kind, mono: glyph ? glyph.mono : false, loopN: loopN };
+    try {
+      if (CF.fs.stat(first).err === 0 && CF.fs.stat(last).err === 0) { if (anim) anim.destroy(); return out; }
+    } catch (e0) {}
+    fsDir(dir + '/anim'); fsDir(sub);
+    var frames = [];
+    for (var k = 0; k < loopN; k++) {
+      if (anim) anim.goToAndStop((k / loopN) * anim.totalFrames, true);
+      else ANIM.draw(g, glyph.c, N, k / loopN, kind);
+      frames.push(cv.toDataURL('image/png').split(',')[1]);
+      if (k % 8 === 7) { status(LL('움직이는 이모지 그리는 중… ' + Math.round(k / loopN * 100) + '%', 'Drawing the animated emoji… ' + Math.round(k / loopN * 100) + '%')); await new Promise(function (r) { setTimeout(r, 0); }); }
+    }
+    if (anim) anim.destroy();
+    for (var f = 0; f < count; f++) {
+      var w = CF.fs.writeFile(sub + '/' + key + '_' + pad5(f) + '.png', frames[f % loopN], B64);
+      if (w && w.err) return null;
+      if (f % 30 === 29) await new Promise(function (r) { setTimeout(r, 0); });
+    }
+    return out;
+  }
+  /* 툴팁 미리보기: 직접 만든 움직임(또는 받아 둔 구글 움직임)을 작게 돌려 보기 */
+  var prevRaf = 0, prevLot = null;
+  function emPreviewStop() {
+    if (prevRaf) cancelAnimationFrame(prevRaf); prevRaf = 0;
+    if (prevLot) { try { prevLot.destroy(); } catch (e) {} prevLot = null; }
+  }
+  function emPreview(e) {
+    emPreviewStop();
+    var box = emTip.querySelector('.anim'), big = emTip.querySelector('.big'), info = emTip.querySelector('i'), mode = emO().anim;
+    box.innerHTML = '';
+    if (mode === 'off' || !ANIM) { box.style.display = 'none'; big.style.display = ''; info.textContent = ''; return; }
+    var code = mode === 'auto' ? notoFor(e.c) : null, kind = ANIM.kindFor(e), kname = isEn() ? ANIM.KINDS[kind].en : ANIM.KINDS[kind].ko;
+    info.textContent = code ? LL('움직임: 구글 움직이는 이모지', 'Motion: Google animated emoji') : LL('움직임: ' + kname, 'Motion: ' + kname);
+    box.style.display = ''; big.style.display = 'none';
+    if (code && lottieMem[code] && window.lottie) {
+      prevLot = window.lottie.loadAnimation({ container: box, renderer: 'canvas', loop: true, autoplay: true, animationData: JSON.parse(JSON.stringify(lottieMem[code])) });
+      return;
+    }
+    var N = 88, cv = document.createElement('canvas'); cv.width = cv.height = N; box.appendChild(cv);
+    var g = cv.getContext('2d'), glyph = emojiCanvas(e.c, 160), t0 = performance.now(), sec = ANIM.sec(kind);
+    if (!glyph) return;
+    (function loop() {
+      ANIM.draw(g, glyph.c, N, ((performance.now() - t0) / 1000 / sec) % 1, kind);
+      prevRaf = requestAnimationFrame(loop);
+    })();
   }
   /* 9칸 위치 → 화면 좌표(px). 얼굴이 있으면 얼굴 오른쪽 위 */
   function emPlace(W, H, px, face) {
@@ -2586,15 +2746,25 @@
           face = gr.ok ? await faceIn(gr.path) : null;
           call('mk_cleanTmp');
         }
-        var r = await call('mk_insertLayer', { kind: 'image', png: png.path, dur: 3, playhead: o.len === 'ph' || !ctx.clips.length, fit: false });
+        var W0 = ctx.w || 1920, H0 = ctx.h || 1080, pxWant = Math.min(W0, H0) * EM_SIZE[o.size || 'm'], aseq = null;
+        if (o.anim !== 'off' && ANIM && ctx.fps > 0) {   /* 이모지 자체가 움직이는 그림 묶음 */
+          status(LL('움직이는 이모지를 준비하는 중…', 'Preparing the animated emoji…'));
+          var pp = await rawCall('mk_paths'), needSec = 3;
+          if (o.len !== 'ph' && ctx.clips.length) ctx.clips.forEach(function (cl) { needSec = Math.max(needSec, (cl.end - cl.start) / (ctx.tpf * ctx.fps)); });
+          if (pp.ok) { if (pp.w) { W0 = pp.w; H0 = pp.h; pxWant = Math.min(W0, H0) * EM_SIZE[o.size || 'm']; } aseq = await animSeq(e, o.anim, ctx.fps, needSec, pxWant, pp.dir.replace(/\\/g, '/')); }
+        }
+        var r = aseq ? await call('mk_insertLayer', { kind: 'seq', png: aseq.first, key: aseq.key, fps: ctx.fps, frames: aseq.count, dur: 3, playhead: o.len === 'ph' || !ctx.clips.length, fit: false })
+                     : await call('mk_insertLayer', { kind: 'image', png: png.path, dur: 3, playhead: o.len === 'ph' || !ctx.clips.length, fit: false });
         if (!r.ok) return status(r.err === 'import' ? LL('이모지 그림을 가져오지 못했어요 → "진단 정보 복사"를 눌러 알려주세요', 'Could not import the emoji image → press "Copy diagnostics" and send it') : errText(r), 'err');
         if (!r.done) return status(LL('이모지를 넣지 못했어요 (' + (r.fails || []).join(', ') + ')', 'Could not insert the emoji (' + (r.fails || []).join(', ') + ')'), 'warn');
         var W = r.w, H = r.h, px = Math.min(W, H) * EM_SIZE[o.size || 'm'], pos = emPlace(W, H, px, face), items = [], plans = [];
-        r.created.forEach(function (cr) { items.push({ t: cr.t, c: cr.c, scale: px / png.size * 100, pos: pos, crop: null }); });
+        var sc = aseq ? 0.92 * px / (aseq.fill * aseq.N) * 100 : px / png.size * 100;
+        r.created.forEach(function (cr) { items.push({ t: cr.t, c: cr.c, scale: sc, pos: pos, crop: null }); });
         await call('mk_layout', { items: items });
         var pid = EM_MOTION[o.motion];
         if (pid) {
           r.created.forEach(function (cr) {
+            if (cr.first === false) return;   /* 이어 붙인 조각에는 등장 모션을 다시 넣지 않음 */
             var clip = { t: cr.t, c: cr.c, id: cr.id, name: cr.name, text: '', below: -1, start: cr.start, end: cr.end, inPoint: cr.inPoint, speed: 1 };
             plans = plans.concat(planFor(pid, ctx, clip, [0.5, 0.5]));
           });
@@ -2603,7 +2773,10 @@
         S.emRecent = [e.c].concat((S.emRecent || []).filter(function (x) { return x !== e.c; })).slice(0, 32); save();
         if (emCat === 'recent' && !emSearch.value.trim()) emRender();
         var msg = '✓ ' + e.c + ' ' + emName(e) + ' · V' + r.tracks.join(', V') + (pid ? ' · ' + (el.ownerDocument.getElementById('emMotion').querySelector('.on') || {}).textContent : '') + (face ? LL(' · 얼굴 옆', ' · next to the face') : o.face ? LL(' · 얼굴을 못 찾아 정한 위치에', ' · no face found, used the set position') : '');
-        if (png.mono && !emWarned) { emWarned = true; return status(msg + LL(' · 이 컴퓨터의 패널에서는 이모지가 흑백으로 그려졌어요 (윈도우 10 이상·최신 프리미어에서 컬러)', ' · this computer drew the emoji in black and white'), 'warn'); }
+        if (aseq) msg += aseq.src === 'google' ? LL(' · 구글 움직이는 이모지 (출처: Google Noto, CC BY 4.0)', ' · Google animated emoji (credit: Google Noto, CC BY 4.0)')
+                                               : LL(' · 움직임: ' + ANIM.KINDS[aseq.kind].ko, ' · motion: ' + ANIM.KINDS[aseq.kind].en);
+        else if (o.anim !== 'off' && ANIM) msg += LL(' · 움직이는 그림을 만들지 못해 정지 그림으로 넣었어요', ' · could not make the animation, inserted a still image');
+        if ((png.mono || (aseq && aseq.mono)) && !emWarned) { emWarned = true; return status(msg + LL(' · 이 컴퓨터의 패널에서는 이모지가 흑백으로 그려졌어요 (윈도우 10 이상·최신 프리미어에서 컬러)', ' · this computer drew the emoji in black and white'), 'warn'); }
         status(msg, 'ok');
       });
     } finally { busy = false; el.classList.remove('busy'); }
@@ -2625,11 +2798,16 @@
     seg(document.getElementById('emSize'), null, null, function () { return emO().size; }, function (v) { emO().size = v; });
     seg(document.getElementById('emMotion'), null, null, function () { return emO().motion; }, function (v) { emO().motion = v; });
     seg(document.getElementById('emLen'), null, null, function () { return emO().len; }, function (v) { emO().len = v; });
+    if (document.getElementById('emAnim')) seg(document.getElementById('emAnim'), null, null, function () { return emO().anim; }, function (v) { emO().anim = v; emRender(); });
     emSearch.addEventListener('input', function () { emSearch.parentNode.classList.toggle('has', !!emSearch.value); emRender(); });
     emSearch.addEventListener('keydown', function (e) { if (e.key === 'Escape') { emSearch.value = ''; emSearch.parentNode.classList.remove('has'); emRender(); } });
     document.getElementById('emSearchX').addEventListener('click', function () { emSearch.value = ''; emSearch.parentNode.classList.remove('has'); emRender(); emSearch.focus(); });
   }
-  function openEmojiTab() { if (S.emRecent && S.emRecent.length && emCat === 'face' && !emSearch.value) emCat = 'recent'; paintEmPos(); emRender(); }
+  function openEmojiTab() {
+    if (S.emRecent && S.emRecent.length && emCat === 'face' && !emSearch.value) emCat = 'recent';
+    paintEmPos(); emRender();
+    if (!notoSet && emO().anim === 'auto') loadNotoList().then(function (set) { if (set) emRender(); });
+  }
 
   /* ---------- 트래킹 탭 ----------
    * 화면을 프레임마다 캡처해서 패널 안에서 직접 추적(MKTrack, engine.js 맨 아래)하고,

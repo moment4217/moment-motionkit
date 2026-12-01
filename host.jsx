@@ -917,6 +917,9 @@ function mk_insertLayer(json) {
                 if (!item) { all = mkItemsDeep(app.project.rootItem); for (i = 0; i < all.length && !item; i++) if (mkIsAdjust(all[i])) item = all[i]; }
             }
             if (!item) return mkErr("noadjust");
+        } else if (o.kind === "seq") {
+            item = mkImportSeq(o);
+            if (!item) return mkErr("import");
         } else {
             var name = String(o.png || "").replace(/^.*[\\\/]/, "");
             var all2 = mkItemsDeep(app.project.rootItem);
@@ -941,9 +944,18 @@ function mk_insertLayer(json) {
             if (last && ranges[i][0] <= last[1] + tpf * 0.5) last[1] = Math.max(last[1], ranges[i][1]); else merged.push([ranges[i][0], ranges[i][1]]);
         }
         var done = 0, where = [], fails = [], created = [], fitted = 0;
+        /* 움직이는 이모지(그림 묶음): 한 묶음 길이로 잘라 이어 붙인다 (묶음이 반복 단위라 이음매가 없음) */
+        var unitT = o.kind === "seq" && o.frames > 0 ? Math.round(o.frames) * tpf : 0, pieces = [];
         for (i = 0; i < merged.length; i++) {
-            var s0 = merged[i][0], e0 = merged[i][1];
-            var t = mkFreeTrackAbove(seq, s0, e0, minT);
+            if (!unitT) { pieces.push([merged[i][0], merged[i][1], i, true]); continue; }
+            for (var ps = merged[i][0], pn = 0; ps < merged[i][1] - tpf * 0.5 && pn < 400; ps += unitT, pn++)
+                pieces.push([ps, Math.min(ps + unitT, merged[i][1]), i, pn === 0]);
+        }
+        var rangeTrack = {};
+        for (var pi = 0; pi < pieces.length; pi++) {
+            var s0 = pieces[pi][0], e0 = pieces[pi][1];
+            var t = rangeTrack.hasOwnProperty(pieces[pi][2]) ? rangeTrack[pieces[pi][2]] : mkFreeTrackAbove(seq, merged[pieces[pi][2]][0], merged[pieces[pi][2]][1], minT);
+            rangeTrack[pieces[pi][2]] = t;
             seq = app.project.activeSequence;
             if (t < 0) { fails.push("notrack"); continue; }
             var tr = seq.videoTracks[t], n0 = tr.clips.numItems;
@@ -964,11 +976,26 @@ function mk_insertLayer(json) {
             }
             var ci2 = -1;
             for (var c2 = 0; c2 < tr.clips.numItems; c2++) if (tr.clips[c2] === nc || Math.abs(Number(tr.clips[c2].start.ticks) - Number(nc.start.ticks)) <= tpf * 0.25) ci2 = c2;
-            done++; where.push(t + 1);
-            created.push({ t: t, c: ci2, start: Number(nc.start.ticks), end: Number(nc.end.ticks), inPoint: Number(nc.inPoint.ticks), id: mkClipId(nc, t, 0), name: String(nc.name) });
+            done++; if (pieces[pi][3]) where.push(t + 1);
+            created.push({ t: t, c: ci2, start: Number(nc.start.ticks), end: Number(nc.end.ticks), inPoint: Number(nc.inPoint.ticks), id: mkClipId(nc, t, 0), name: String(nc.name), first: pieces[pi][3] });
         }
         return mkJson({ ok: true, done: done, tracks: where, fails: fails, ranges: merged.length, created: created, fitted: fitted, w: Number(seq.frameSizeHorizontal), h: Number(seq.frameSizeVertical) });
     } catch (e) { return mkErr("ex", String(e)); }
+}
+/* 움직이는 이모지: 번호 붙은 PNG 묶음을 한 클립으로 가져오기 (v1.7.6)
+ * o.png = 첫 프레임 파일, o.key = 묶음 이름(파일 이름 앞부분, 묶음마다 다름), o.fps = 시퀀스 프레임 속도 */
+function mkImportSeq(o) {
+    var key = String(o.key || ""), i, all = mkItemsDeep(app.project.rootItem);
+    for (i = 0; i < all.length; i++) { try { if (key && String(all[i].name).indexOf(key) === 0) return all[i]; } catch (e0) {} }
+    var bin = mkBin("Moment_Motion Kit"), before = {}, inBin = mkItemsDeep(bin), item = null;
+    for (i = 0; i < inBin.length; i++) { try { before[String(inBin[i].nodeId)] = 1; } catch (e1) {} }
+    try { app.project.importFiles([String(o.png)], true, bin, true); } catch (eI) { return null; }
+    inBin = mkItemsDeep(bin);
+    for (i = 0; i < inBin.length && !item; i++) { try { if (String(inBin[i].name).indexOf(key) === 0) item = inBin[i]; } catch (e2) {} }
+    for (i = 0; i < inBin.length && !item; i++) { try { if (!before[String(inBin[i].nodeId)]) item = inBin[i]; } catch (e3) {} }
+    if (!item) return null;
+    try { if (o.fps > 0 && item.setOverrideFrameRate) item.setOverrideFrameRate(Number(o.fps)); } catch (eF) {}
+    return item;
 }
 /* 패널이 검은 화면 그림을 저장할 폴더 */
 function mk_paths() {
