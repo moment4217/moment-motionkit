@@ -84,6 +84,21 @@ var MK_SPECS = {
         scan: [/track matte/i, /\uD2B8\uB799 \uB9E4\uD2B8/],
         ok: function (m) { return /track ?matte/i.test(m); }
     },
+    mosaic: { /* 모자이크 — 사람 가리기 */
+        names: ["Mosaic", "\uBAA8\uC790\uC774\uD06C"],
+        scan: [/^mosaic$/i, /^\uBAA8\uC790\uC774\uD06C$/],
+        ok: function (m) { return /mosaic/i.test(m); }
+    },
+    zblur: { /* 줌 흐림 (프리미어 27 새 효과) — 점검용 */
+        names: ["Zoom Blur", "\uC90C \uD750\uB9BC", "\uD655\uB300/\uCD95\uC18C \uD750\uB9BC"],
+        scan: [/^zoom blur/i, /^\uC90C ?\uD750\uB9BC/, /^\uD655\uB300.*\uD750\uB9BC/],
+        ok: function (m) { return /zoom ?blur/i.test(m); }
+    },
+    rblur: { /* 방사형 흐림 (프리미어 27 새 효과) — 점검용 */
+        names: ["Radial Blur", "\uBC29\uC0AC\uD615 \uD750\uB9BC", "\uBC29\uC0AC \uD750\uB9BC"],
+        scan: [/^radial blur/i, /^\uBC29\uC0AC\uD615? ?\uD750\uB9BC/],
+        ok: function (m) { return /radial ?blur/i.test(m); }
+    },
     cpin: { /* 모퉁이 고정(Corner Pin) — 트래킹 탭의 화면 합성 */
         names: ["Corner Pin", "\uBAA8\uD241\uC774 \uACE0\uC815", "\uBAA8\uC11C\uB9AC \uACE0\uC815", "\uCF54\uB108 \uD540"],
         scan: [/^corner pin$/i, /^\uBAA8\uD241\uC774 \uACE0\uC815$/, /^\uBAA8\uC11C\uB9AC \uACE0\uC815$/, /^\uCF54\uB108 \uD540$/],
@@ -93,6 +108,8 @@ var MK_SPECS = {
 /* 추가 효과 속성의 표시 이름 (영문 / 한글). 이름으로 먼저 찾고, 없으면 번호로 */
 var MK_PNAMES = {
     crop:  { Feather: ["Edge Feather", "\uAC00\uC7A5\uC790\uB9AC \uD398\uB354", "\uAC00\uC7A5\uC790\uB9AC \uD750\uB9BC", "\uAC00\uC7A5\uC790\uB9AC \uBD80\uB4DC\uB7FD\uAC8C"], Left: ["Left", "\uC67C\uCABD"], Top: ["Top", "\uC704\uCABD", "\uC704"], Right: ["Right", "\uC624\uB978\uCABD"], Bottom: ["Bottom", "\uC544\uB798\uCABD", "\uC544\uB798"] },
+    mosaic: { H: [/horizontal blocks/i, /\uAC00\uB85C ?\uBE14\uB85D/], V: [/vertical blocks/i, /\uC138\uB85C ?\uBE14\uB85D/], Sharp: [/sharp colou?rs/i, /\uC120\uBA85\uD55C \uC0C9/] },
+    gblurEdge: { Repeat: [/repeat edge/i, /\uAC00\uC7A5\uC790\uB9AC \uD53D\uC140 \uBC18\uBCF5/] },
     gblur: { Blurriness: ["Blurriness", "\uD750\uB9BC \uC815\uB3C4", "\uD750\uB9BC", "\uD750\uB9BC\uB3C4", "Amount", "\uC591", "Blur Amount", "\uD750\uB9BC \uC591"] },
     turb:  { Amount: ["Amount", "\uC591"], Size: ["Size", "\uD06C\uAE30"], Complexity: ["Complexity", "\uBCF5\uC7A1\uC131", "\uBCF5\uC7A1\uB3C4"], Evolution: ["Evolution", "\uC9C4\uD654", "\uC804\uAC1C"] },
     dblur: { Direction: ["Direction", "\uBC29\uD5A5", "Angle", "\uAC01\uB3C4"], Length: ["Blur Length", "\uD750\uB9BC \uAE38\uC774", "Length", "\uAE38\uC774", "Amount", "\uC591"] },
@@ -934,8 +951,9 @@ function mk_insertLayer(json) {
             if (!item) return mkErr("import");
         }
         /* 넣을 구간들 */
-        var sel = o.playhead ? [] : mkSelected(seq), ranges = [], minT = 0;
+        var sel = (o.playhead || o.ranges) ? [] : mkSelected(seq), ranges = [], minT = o.minT || 0;
         for (i = 0; i < sel.length; i++) { ranges.push([Number(sel[i].clip.start.ticks), Number(sel[i].clip.end.ticks)]); minT = Math.max(minT, sel[i].t + 1); }
+        if (o.ranges) for (i = 0; i < o.ranges.length; i++) ranges.push([Number(o.ranges[i][0]), Number(o.ranges[i][1])]);
         if (!ranges.length) { var ph = Number(seq.getPlayerPosition().ticks); ranges.push([ph, ph + Math.round((o.dur || 5) * MK_TPS / tpf) * tpf]); }
         ranges.sort(function (a, b) { return a[0] - b[0]; });
         var merged = [];
@@ -981,6 +999,98 @@ function mk_insertLayer(json) {
         }
         return mkJson({ ok: true, done: done, tracks: where, fails: fails, ranges: merged.length, created: created, fitted: fitted, w: Number(seq.frameSizeHorizontal), h: Number(seq.frameSizeVertical) });
     } catch (e) { return mkErr("ex", String(e)); }
+}
+/* 사람 가리기 (v1.7.7): 사람마다 조정 레이어 하나 → 흐림(또는 모자이크) + 자르기(네 변 키프레임, 가장자리 부드럽게)
+ * json: { t: 원본 트랙, range: [시작, 끝] ticks, people: [{ L, T, R, B: [[프레임, %], ...] }], how: "blur"|"mosaic", amount: 5~100, feather: 0~100 } */
+function mk_hideApply(json) {
+    try {
+        var o = mkParse(json);
+        var seq = app.project.activeSequence;
+        if (!seq) return mkErr("noseq");
+        var tpf = Number(seq.timebase), qs = null, W = Number(seq.frameSizeHorizontal), H = Number(seq.frameSizeVertical);
+        try { app.enableQE(); qs = qe.project.getActiveSequence(); } catch (eQ) { qs = null; }
+        if (!qs) return mkErr("noqe");
+        var done = 0, tracks = [], fails = [], created = [], minT = (o.t || 0) + 1;
+        for (var p = 0; p < o.people.length; p++) {
+            var ins = mkParse(mk_insertLayer(mkJson({ kind: "adjust", ranges: [o.range], minT: minT, fit: true })));
+            if (!ins.ok) return mkJson(ins);
+            if (!ins.created || !ins.created.length) { fails.push("insert"); continue; }
+            var cr = ins.created[0], t = cr.t, c = cr.c;
+            seq = app.project.activeSequence;
+            minT = t + 1;   /* 다음 사람은 그 위 트랙 */
+            created.push(cr);
+            /* 1) 흐림 또는 모자이크 (먼저) */
+            var spec = o.how === "mosaic" ? MK_SPECS.mosaic : MK_SPECS.gblur;
+            var ci = mkAddFx(seq, qs, t, c, tpf, spec);
+            if (ci < 0) { fails.push(o.how === "mosaic" ? "nomosaic" : "noblur"); continue; }
+            var clip = seq.videoTracks[t].clips[c], props = clip.components[ci].properties, amt = Math.max(5, Math.min(100, Number(o.amount) || 60));
+            if (o.how === "mosaic") {
+                var hb = Math.round(90 - amt * 0.8), vb = Math.max(2, Math.round(hb * H / W));
+                var gm = mkGetter(props, "mosaic"), ph = gm("H", 0), pv = gm("V", 1);
+                if (ph) mkSet(ph, hb);
+                if (pv) mkSet(pv, vb);
+            } else {
+                var gb = mkGetter(props, "gblur")("Blurriness", 0);
+                if (gb) mkSet(gb, amt * 1.4);
+                var rep = mkGetter(props, "gblurEdge")("Repeat");
+                if (rep) mkSet(rep, true);
+            }
+            /* 2) 자르기 (나중에 → 흐린 결과를 그 사람 자리만 남김) */
+            var cropCi = mkAddFx(seq, qs, t, c, tpf, MK_SPECS.crop);
+            if (cropCi < 0) { fails.push("nocrop"); continue; }
+            clip = seq.videoTracks[t].clips[c];
+            var gc = mkGetter(clip.components[cropCi].properties, "crop"), inP = Number(clip.inPoint.ticks), sides = ["L", "T", "R", "B"], names = ["Left", "Top", "Right", "Bottom"];
+            var fe = gc("Feather", 4);
+            if (fe) mkSet(fe, Math.round((Number(o.feather) || 0) * 0.6));
+            var wrote = 0;
+            for (var k = 0; k < 4; k++) {
+                var keys = o.people[p][sides[k]];
+                var prm = gc(names[k], k);
+                if (!prm || !keys || !keys.length) continue;
+                if (keys.length === 1) mkWrite(prm, { value: keys[0][1] }, mkSame, inP, 1, tpf);
+                else mkWrite(prm, { keys: keys }, mkSame, inP, 1, tpf);
+                wrote++;
+            }
+            if (wrote < 4) { fails.push("cropkeys"); continue; }
+            /* 이름표 */
+            try { clip.name = "Hide " + (p + 1); } catch (eN) {}
+            done++; tracks.push(t + 1);
+        }
+        return mkJson({ ok: true, done: done, tracks: tracks, fails: fails, created: created });
+    } catch (e) { return mkErr("ex", String(e)); }
+}
+/* 프리미어 27 점검: 쓰는 효과들이 이름으로 잡히는지 + (선택 클립이 있으면) 새 효과의 속성 이름 */
+function mk_probe27() {
+    var L = [], k;
+    try { L.push("Premiere " + app.version + " build " + app.build); } catch (e0) {}
+    try { app.enableQE(); } catch (e1) {}
+    var list = [];
+    try { list = qe.project.getVideoEffectList(); list = (typeof list === "string") ? list.split(",") : list; } catch (e2) { list = []; }
+    for (k in MK_SPECS) {
+        var spec = MK_SPECS[k], hit = [];
+        for (var i = 0; i < list.length; i++) if (mkNameRank(spec, String(list[i])) >= 0) hit.push(String(list[i]));
+        L.push("fx " + k + ": " + (hit.length ? hit.join(" | ") : "-"));
+    }
+    try {
+        var seq = app.project.activeSequence, qs = qe.project.getActiveSequence(), sel = seq ? mkSelected(seq) : [];
+        if (sel.length && qs) {
+            var tpf = Number(seq.timebase), probe = ["zblur", "rblur", "mosaic"];
+            for (var p = 0; p < probe.length; p++) {
+                var t = sel[0].t, c = sel[0].c, ci = mkAddFx(seq, qs, t, c, tpf, MK_SPECS[probe[p]]);
+                if (ci < 0) { L.push("props " + probe[p] + ": (not added)"); continue; }
+                var comp = seq.videoTracks[t].clips[c].components[ci], pn = [];
+                for (var j = 0; j < comp.properties.numItems && j < 20; j++) {
+                    var v = "";
+                    try { v = String(comp.properties[j].getValue()); } catch (e3) { v = "?"; }
+                    pn.push(j + ":" + String(comp.properties[j].displayName) + "=" + v.slice(0, 24));
+                }
+                L.push("props " + probe[p] + " <" + comp.matchName + "> " + comp.displayName + ": " + pn.join(", "));
+                var qi = mkQeItem(qs, t, seq.videoTracks[t].clips[c], tpf);
+                try { if (qi) qi.getComponentAt(ci).remove(); } catch (e4) { L.push("  (remove failed - delete it by hand)"); }
+            }
+        } else L.push("props: select a clip to read the new effects' properties");
+    } catch (e5) { L.push("probe error " + e5); }
+    return mkJson({ ok: true, text: L.join("\n") });
 }
 /* 움직이는 이모지: 번호 붙은 PNG 묶음을 한 클립으로 가져오기 (v1.7.6)
  * o.png = 첫 프레임 파일, o.key = 묶음 이름(파일 이름 앞부분, 묶음마다 다름), o.fps = 시퀀스 프레임 속도 */

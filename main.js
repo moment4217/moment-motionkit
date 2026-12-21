@@ -5,7 +5,7 @@
   var cep = window.__adobe_cep__;
   var FORCE_MINI = !!window.MK_FORCE_MINI;          // mini.html (별도 미니 패널)
   var MAIN_ID = 'com.moment.motionkit.main';
-  var RUN = window.MK_RUNNING || { v: '1.7.6', src: 'bundled' };
+  var RUN = window.MK_RUNNING || { v: '1.7.7', src: 'bundled' };
   var VERSION = 'v' + RUN.v;
   var SRCNAME = { online: '방금 자동 업데이트됨', cache: '저장된 업데이트', bundled: '설치본' };
 
@@ -211,6 +211,11 @@
     "모션": "Motion",
     "길이": "Length",
     '편집 도구': 'Edit tools', '얼굴': 'Face',
+    '가릴 영상 클립을 선택 → 화면에서 사람(얼굴)을 찾아 번호를 붙이고, 고른 사람만 따라가며 블러·모자이크로 가려요.': 'Select the clip to hide in → faces are found and numbered, and only the people you pick are tracked and hidden with blur or mosaic.', '가릴 사람 고르기': 'Pick who to hide',
+    '사람 가리기': 'Hide people', '대상': 'Target', '사람 통째로': 'Whole person', '가리기': 'Hide', '모자이크': 'Mosaic', '세기': 'Amount', '여유': 'Margin', '경계': 'Feather',
+    '영상 속 사람(얼굴)을 찾아 고른 사람만 블러·모자이크로 가리기': 'Find people (faces) in the shot and hide only the ones you pick with blur or mosaic',
+    '얼굴 위치로 몸 범위를 짐작해서 사람 전체를 가려요 (여유로 크기 조절)': 'Estimates the body from the face and hides the whole person (adjust size with Margin)',
+    '가릴 영상 클립을 선택 → ① 을 누르면 화면에서 얼굴을 찾아 번호를 붙여요. 상자를 눌러 가리기(빨강) ↔ 남기기(노랑)를 고르고 "따라가며 가리기". 사람마다 위 트랙에 조정 레이어(흐림 또는 모자이크 + 자르기 키프레임)가 하나씩 들어가서, 나중에 키프레임을 손으로 고칠 수 있어요. ↶ 로 한 번에 되돌리기. 얼굴이 옆으로 돌거나 가려져도 주변 무늬로 이어서 따라가요. 가림 영역은 가장자리가 부드러운 네모예요.': 'Select the clip → press ① to find faces and number them. Click a box to switch Hide (red) ↔ Keep (yellow), then "Track and hide". Each person gets an adjustment layer on a track above (blur or mosaic + Crop keyframes) that you can fine-tune later. ↶ undoes it in one step. When a face turns away or is covered, tracking continues on the surrounding texture. The hidden area is a soft-edged rectangle.',
     '지금 화면에서 얼굴을 찾아 기준점으로 (줌이 얼굴 중심으로 커져요)': 'Find the face in the current frame and use it as the pivot (zooms grow from the face)',
     '선택 클립에 들어간 모션': 'Motions on the selected clips',
     '칩을 누르면 그것만 지워요 · 변형은 시작/끝 구간별로 따로 지울 수 있어요': 'Click a chip to remove just that · Transform motion can be removed per start/end range',
@@ -422,9 +427,9 @@
   /* 한글이 섞여도 안전하도록 \uXXXX 로 바꿔서 넘긴다 */
   /* v1.7.4: 클립을 바꾸는 호출 직전에 상태를 적어 둠 → "마지막 적용 되돌리기" (프리미어 Ctrl+Z 는 잘게 쪼개져서 한 번에 안 되돌아감) */
   var UNDO_FN = { mk_apply: '모션', mk_writeKeys: '곡선', mk_clear: '효과 지우기', mk_setPivot: '기준점', mk_motionBlur: '모션블러', mk_insertLayer: '빠르게 넣기',
-    mk_layout: '배치', mk_layoutInfo: '배치', mk_addEffect: '효과 추가', mk_removeApplied: '모션 지우기', mk_trackApply: '트래킹', mk_trackClear: '트래킹 지우기' };
+    mk_layout: '배치', mk_layoutInfo: '배치', mk_addEffect: '효과 추가', mk_removeApplied: '모션 지우기', mk_trackApply: '트래킹', mk_trackClear: '트래킹 지우기', mk_hideApply: '사람 가리기' };
   var UNDO_EN = { '모션': 'Motion', '곡선': 'Curve', '효과 지우기': 'Clear effects', '기준점': 'Pivot', '모션블러': 'Motion blur', '빠르게 넣기': 'Quick insert',
-    '배치': 'Layout', '효과 추가': 'Add effect', '모션 지우기': 'Remove motion', '트래킹': 'Tracking', '트래킹 지우기': 'Clear tracking' };
+    '배치': 'Layout', '효과 추가': 'Add effect', '모션 지우기': 'Remove motion', '트래킹': 'Tracking', '트래킹 지우기': 'Clear tracking', '사람 가리기': 'Hide people' };
   var undoLabel = '', undoKeep = false, undoBegun = false;
   function clipsOf(d) {
     var out = [];
@@ -447,7 +452,7 @@
     }
     var r = await rawCall(fn, data);
     if (began && !undoKeep && (!r || !r.ok)) await rawCall('mk_undoDrop');   /* 실패한 작업은 기록에서 뺌 */
-    if (fn === 'mk_insertLayer' && r && r.ok && r.created && r.created.length) await rawCall('mk_undoNote', { created: r.created });
+    if ((fn === 'mk_insertLayer' || fn === 'mk_hideApply') && r && r.ok && r.created && r.created.length) await rawCall('mk_undoNote', { created: r.created });
     return r;
   }
   function rawCall(fn, data) {
@@ -487,7 +492,8 @@
       kinds: { pos: true, scale: true, rot: true, op: true, other: false }, curveAll: true,
       typing: { text: '', fpc: 4, width: '', center: '' }, outside: false, pivot: [0.5, 0.5], autoArea: true, fillColor: 'yellow',
       em: { size: 'm', pos: 2, face: false, motion: 'pop', len: 'clip' },
-      trk: { mode: 'follow', range: 'clip', step: 1, pos: true, scale: true, rot: true, smooth: 15, blur: false, zoom: 100 } },
+      trk: { mode: 'follow', range: 'clip', step: 1, pos: true, scale: true, rot: true, smooth: 15, blur: false, zoom: 100,
+             hideWhat: 'face', hideHow: 'blur', hideAmt: 60, hideMargin: 15, hideFeather: 45 } },
     tipOff: false,
     lang: 'ko',
     mig: 0,
@@ -2192,7 +2198,8 @@
     var r = await call('mk_diag');
     var head = 'Moment_Motion Kit ' + VERSION + ' (' + RUN.src + ')' + (lastGrabErr ? '\nlast capture error: ' + lastGrabErr : '') + (connErr ? '\nconnection: ' + connErr : '') +
       '\npanel: ' + navigator.userAgent.replace(/^.*?(Chrome\/[\d.]+).*$/, '$1') + ' · ' + (navigator.platform || '') + '\n';
-    diagText.value = head + (r.ok ? r.text : '진단 실패: ' + errText(r));
+    var pr = await rawCall('mk_probe27');   /* v1.7.7: 프리미어 27 점검 (효과 이름 · 새 효과 속성) */
+    diagText.value = head + (r.ok ? r.text : '진단 실패: ' + errText(r)) + '\n--- 27 check ---\n' + (pr.ok ? pr.text : errText(pr));
     diagBox.classList.add('show');
     diagText.focus(); diagText.select();
     var copied = false;
@@ -2821,10 +2828,11 @@
   var TRK_HELP = {
     follow: '붙일 클립(자막·이미지·영상)을 선택 → 화면에서 따라갈 대상을 네모로 지정하면, 선택한 클립이 그 대상을 따라 움직여요.',
     stab: '흔들리는 영상 클립을 선택 → 멈춰 보이게 할 대상을 네모로 지정하면, 그 대상이 제자리에 있도록 영상을 반대로 움직여요.',
-    pin: '끼워 넣을 클립(위 트랙의 영상·이미지)을 선택 → 아래 화면의 모니터·휴대폰 네 모서리를 지정하면, 선택한 클립이 그 화면에 붙어요.'
+    pin: '끼워 넣을 클립(위 트랙의 영상·이미지)을 선택 → 아래 화면의 모니터·휴대폰 네 모서리를 지정하면, 선택한 클립이 그 화면에 붙어요.',
+    hide: '가릴 영상 클립을 선택 → 화면에서 사람(얼굴)을 찾아 번호를 붙이고, 고른 사람만 따라가며 블러·모자이크로 가려요.'
   };
-  var TRK_TITLE = { follow: '따라갈 대상 지정', stab: '고정할 대상 지정', pin: '화면의 네 모서리 지정' };
-  var TRK_MODE = { follow: '따라가기', stab: '고정', pin: '화면 합성' };
+  var TRK_TITLE = { follow: '따라갈 대상 지정', stab: '고정할 대상 지정', pin: '화면의 네 모서리 지정', hide: '가릴 사람 고르기' };
+  var TRK_MODE = { follow: '따라가기', stab: '고정', pin: '화면 합성', hide: '사람 가리기' };
   var TRK_ERR = { noexport: '이 프리미어에서는 화면 캡처를 쓸 수 없어요', noframe: '화면을 캡처하지 못했어요', load: '캡처한 화면을 불러오지 못했어요',
     pixels: '캡처한 화면을 읽지 못했어요', nomotion: '모션 속성을 찾지 못했어요', nocpin: '모퉁이 고정(Corner Pin) 효과를 추가하지 못했어요',
     tfprops: '변형(Transform) 효과의 속성이 예상과 달라요', noparam: '속성을 찾지 못했어요', clip: '클립을 찾지 못했어요' };
@@ -2854,6 +2862,13 @@
   trkSmooth.addEventListener('input', function () { T_().smooth = +trkSmooth.value; paintTrk(); });
   trkSmooth.addEventListener('change', function () { save(); });
   trkBlurBtn.addEventListener('click', function () { T_().blur = !T_().blur; paintTrk(); save(); });
+  seg(document.getElementById('trkHideWhat'), null, null, function () { return hideOpt().hideWhat; }, function (v) { T_().hideWhat = v; });
+  seg(document.getElementById('trkHideHow'), null, null, function () { return hideOpt().hideHow; }, function (v) { T_().hideHow = v; });
+  [['trkHideAmt', 'hideAmt', ''], ['trkHideMargin', 'hideMargin', '%'], ['trkHideFeather', 'hideFeather', '']].forEach(function (x) {
+    var el = document.getElementById(x[0]); if (!el) return;
+    el.addEventListener('input', function () { T_()[x[1]] = +el.value; paintTrk(); });
+    el.addEventListener('change', function () { save(); });
+  });
 
   function trkInfoText() {
     if (!trkData) return '아직 없음';
@@ -2876,6 +2891,14 @@
       ? (t.blur ? '변형 효과에 기록 (셔터 180°)' : '끔 · 클립의 모션 속성에 기록')
       : (t.blur ? '셔터 180°' : '끔');
     trkInfo.textContent = trkInfoText(); trkInfo.className = trkData ? 'ok' : '';
+    var ho = hideOpt();
+    document.body.classList.toggle('trkHide', m === 'hide');
+    [['trkHideAmt', 'hideAmt', ''], ['trkHideMargin', 'hideMargin', '%'], ['trkHideFeather', 'hideFeather', '']].forEach(function (x) {
+      var el = document.getElementById(x[0]), v = document.getElementById(x[0] + 'Val'); if (!el) return;
+      el.value = ho[x[1]]; v.textContent = ho[x[1]] + x[2];
+    });
+    var gb = document.getElementById('btnTrkGrab');
+    gb.textContent = m === 'hide' ? LL('① 화면 가져와서 사람 찾기', '① Grab the frame and find people') : LL('① 화면 가져와서 추적하기', '① Grab the frame and track');
     trkCard.classList.toggle('off', !trkData);
   }
   segs.push(paintTrk);
@@ -2943,7 +2966,7 @@
       }
     }
   }
-  function trkRedraw() { if (trkSes && !trkSes.running) trkDraw(trkSes.shot, trkSes.poly, null, trkSes.mode === 'pin'); }
+  function trkRedraw() { if (trkSes && !trkSes.running) { if (trkSes.mode === 'hide') hideDraw(trkSes); else trkDraw(trkSes.shot, trkSes.poly, null, trkSes.mode === 'pin'); } }
   function trkPolyOk(s) {
     if (!s.poly) return false;
     var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -2953,9 +2976,10 @@
   function trkPaintBox() {
     var s = trkSes; if (!s) return;
     trkBox.classList.toggle('run', !!s.running);
-    trkGo.disabled = !s.running && !trkPolyOk(s);
+    var hideN = s.mode === 'hide' ? hideCount(s) : 0;
+    trkGo.disabled = !s.running && (s.mode === 'hide' ? !hideN : !trkPolyOk(s));
     trkGo.style.opacity = trkGo.disabled ? '.45' : '';
-    trkGo.textContent = s.running ? '중지' : '추적 시작';
+    trkGo.textContent = s.running ? '중지' : s.mode === 'hide' ? LL('따라가며 가리기 (' + hideN + '명)', 'Track and hide (' + hideN + ')') : '추적 시작';
     trkCancel.style.display = s.running ? 'none' : '';
   }
 
@@ -2969,6 +2993,17 @@
   trkCv.addEventListener('mousedown', function (e) {
     var s = trkSes; if (!s || s.running) return;
     var p = trkPt(e);
+    if (s.mode === 'hide') {   /* 상자를 누르면 가리기 ↔ 남기기 */
+      for (var hi = 0; hi < s.people.length; hi++) {
+        var hb = s.people[hi].b0, pad = (hb[2] - hb[0]) * 0.15;
+        if (p[0] >= hb[0] - pad && p[0] <= hb[2] + pad && p[1] >= hb[1] - pad - 18 && p[1] <= hb[3] + pad) {
+          s.people[hi].hide = !s.people[hi].hide; trkRedraw(); trkPaintBox();
+          trkRead.textContent = LL(hideCount(s) + '명 가리기 · ' + (s.people.length - hideCount(s)) + '명 남기기', 'Hide ' + hideCount(s) + ' · keep ' + (s.people.length - hideCount(s)));
+          break;
+        }
+      }
+      e.preventDefault(); return;
+    }
     if (s.mode === 'pin') {
       var best = -1, bd = 1e9, lim = 26 * trkCv.width / Math.max(1, trkCv.getBoundingClientRect().width);
       for (var i = 0; i < s.poly.length; i++) { var d = Math.hypot(s.poly[i][0] - p[0], s.poly[i][1] - p[1]); if (d < bd) { bd = d; best = i; } }
@@ -3031,7 +3066,7 @@
       if (n > TRK_MAXFRAMES) return status('추적할 구간이 너무 길어요 (' + n + '프레임) → 범위를 "인·아웃 구간"으로 줄이거나 간격을 늘려 주세요', 'warn');
       var fr = Math.max(f0, Math.min(f1, Math.round(c.ph / tpf)));
       status('화면을 캡처하는 중…');
-      var from = t.mode === 'stab' ? clip.t + 1 : clip.t;
+      var from = (t.mode === 'stab' || t.mode === 'hide') ? clip.t + 1 : clip.t;
       var bg = await call('mk_trackBegin', { from: from });
       if (!bg.ok) return status(trkErr(bg), 'err');
       var g = await trkGrab(fr, tpf, '');
@@ -3041,6 +3076,17 @@
       shot.getContext('2d').drawImage(trkWork, 0, 0);
       trkCv.width = g.gray.w; trkCv.height = g.gray.h;
       var W = g.gray.w, H = g.gray.h;
+      if (t.mode === 'hide') {
+        var hs = { ctx: c, clip: clip, f0: f0, f1: f1, fr: fr, tpf: tpf, mode: 'hide', step: t.step, from: clip.t + 1, gray: g.gray, shot: shot, aw: W, ah: H, poly: null, running: false, stop: false };
+        if (!hideSetup(hs, g, W, H)) return status(LL('화면에서 얼굴을 찾지 못했어요 → 얼굴이 정면으로 잘 보이는 프레임에 재생헤드를 두고 다시 눌러 주세요', 'No face found → put the playhead on a frame where faces are clearly visible and try again'), 'warn');
+        trkSes = hs;
+        trkTitle.textContent = TRK_TITLE.hide;
+        trkSub.textContent = LL('상자를 누르면 가리기(빨강) ↔ 남기기(노랑) · 가장 큰 얼굴은 남기기로 시작해요', 'Click a box to switch hide (red) / keep (yellow) · the largest face starts as keep');
+        trkRead.textContent = LL(hs.people.length + '명 찾음 · ' + n + '프레임 따라갈 예정', hs.people.length + ' found · will track ' + n + ' frames');
+        trkProg.style.width = '0';
+        trkBox.classList.add('show'); trkRedraw(); trkPaintBox();
+        return status(LL('가릴 사람을 고르고 "따라가며 가리기"를 누르세요', 'Pick who to hide and press "Track and hide"') + note, 'ok');
+      }
       trkSes = { ctx: c, clip: clip, f0: f0, f1: f1, fr: fr, tpf: tpf, mode: t.mode, step: t.step, from: from, gray: g.gray, shot: shot, aw: W, ah: H,
         poly: t.mode === 'pin' ? [[W * 0.3, H * 0.3], [W * 0.7, H * 0.3], [W * 0.7, H * 0.7], [W * 0.3, H * 0.7]] : null, running: false, stop: false };
       trkTitle.textContent = TRK_TITLE[t.mode];
@@ -3054,10 +3100,188 @@
     } finally { trkBusy = false; }
   });
 
+  /* ===== v1.7.7: 사람 가리기 =====
+   * ① 화면 캡처 → 얼굴 찾기(MKFace) → 번호 상자, 눌러서 가리기 ↔ 남기기
+   * ② 프레임마다 캡처 → 얼굴 다시 찾고 사람별로 이어 붙임(가까운 것끼리), 못 찾는 프레임은 MKTrack 으로 이어감
+   * → 사람마다 조정 레이어(흐림·모자이크 + 자르기 네 변 키프레임) (host mk_hideApply) */
+  function hideOpt() {
+    var t = T_();
+    if (!t.hideWhat) t.hideWhat = 'face';
+    if (!t.hideHow) t.hideHow = 'blur';
+    if (t.hideAmt === undefined) t.hideAmt = 60;
+    if (t.hideMargin === undefined) t.hideMargin = 15;
+    if (t.hideFeather === undefined) t.hideFeather = 45;
+    return t;
+  }
+  function hideFaces(W, H) {   /* 작업 캔버스(trkWork)의 화면에서 얼굴 → [{ b:[x0,y0,x1,y1] px, score }] */
+    if (!window.MKFace || !trkWG) return [];
+    var f = [];
+    try { f = MKFace.detect(trkWG.getImageData(0, 0, W, H).data, W, H); } catch (e) { f = []; }
+    return f.filter(function (x, i) { return x.score >= 40 || i === 0; }).map(function (x) {
+      var side = x.s * H * 1.05;
+      return { b: [x.x * W - side / 2, x.y * H - side / 2, x.x * W + side / 2, x.y * H + side / 2], score: x.score };
+    });
+  }
+  function hideBoxColor(p) { return p.hide ? '#ff6f61' : '#ffce3c'; }
+  function hideDraw(s, live, boxes) {
+    trkDraw(live || s.shot, null, null, false);
+    var w = trkCv.width, u = Math.max(1, w / 520);
+    trkG.save();
+    trkG.font = 'bold ' + Math.round(12 * u) + 'px sans-serif'; trkG.textBaseline = 'bottom';
+    s.people.forEach(function (p, i) {
+      var b = boxes ? boxes[i] : p.b0;
+      if (!b) return;
+      trkG.lineWidth = 3 * u; trkG.strokeStyle = hideBoxColor(p);
+      if (boxes && !p.hide) trkG.setLineDash([6 * u, 4 * u]); else trkG.setLineDash([]);
+      trkG.strokeRect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
+      var label = (i + 1) + ' ' + (p.hide ? '가리기' : '남기기'), tw = trkG.measureText(label).width + 10 * u;
+      trkG.fillStyle = hideBoxColor(p); trkG.fillRect(b[0], b[1] - 17 * u, tw, 17 * u);
+      trkG.fillStyle = '#151515'; trkG.fillText(label, b[0] + 5 * u, b[1] - 2 * u);
+    });
+    trkG.restore();
+  }
+  function hideCount(s) { return s.people.filter(function (p) { return p.hide; }).length; }
+  function hideSetup(s, g, W, H) {
+    var f = hideFaces(W, H);
+    if (!f.length) return false;
+    f.sort(function (a, b) { return a.b[0] - b.b[0]; });   /* 화면 왼쪽부터 번호 */
+    var big = 0;
+    f.forEach(function (x, i) { if ((x.b[2] - x.b[0]) > (f[big].b[2] - f[big].b[0])) big = i; });
+    s.people = f.map(function (x, i) { return { b0: x.b, hide: f.length === 1 || i !== big }; });
+    return true;
+  }
+  /* 사람별로 가장 가까운 얼굴 고르기 (욕심쟁이 짝짓기, 얼굴 크기의 0.75배 안) */
+  function hideMatch(prev, dets) {
+    var pairs = [], used = {}, got = {}, i, j;
+    for (i = 0; i < prev.length; i++) {
+      if (!prev[i]) continue;
+      var pb = prev[i], pcx = (pb[0] + pb[2]) / 2, pcy = (pb[1] + pb[3]) / 2, ps = pb[2] - pb[0];
+      for (j = 0; j < dets.length; j++) {
+        var d = dets[j].b, dcx = (d[0] + d[2]) / 2, dcy = (d[1] + d[3]) / 2, ds = d[2] - d[0];
+        var dist = Math.hypot(dcx - pcx, dcy - pcy) / ps;
+        if (dist < 0.75 && ds > ps * 0.6 && ds < ps * 1.6) pairs.push([dist, i, j]);
+      }
+    }
+    pairs.sort(function (a, b) { return a[0] - b[0]; });
+    pairs.forEach(function (p) { if (got[p[1]] === undefined && !used[p[2]]) { got[p[1]] = p[2]; used[p[2]] = 1; } });
+    return got;
+  }
+  function boxPoly(b) { return [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]]; }
+  function polyBox(c, size) {   /* 추적 모서리 → 같은 크기의 상자 (가운데 기준) */
+    var cx = 0, cy = 0; c.forEach(function (p) { cx += p[0]; cy += p[1]; }); cx /= c.length; cy /= c.length;
+    return [cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2];
+  }
+  async function hideRun(s) {
+    var hideN = hideCount(s);
+    if (!hideN) return;
+    s.running = true; s.stop = false; trkPaintBox();
+    trkSub.textContent = LL('사람을 따라가는 중… 끝나면 조정 레이어로 바로 가려요', 'Tracking people… they are hidden with adjustment layers when done');
+    var fwd = [], back = [], f, prevPath = '', failMsg = '';
+    for (f = s.fr + s.step; f <= s.f1; f += s.step) fwd.push(f);
+    for (f = s.fr - s.step; f >= s.f0; f -= s.step) back.push(f);
+    var total = fwd.length + back.length, doneN = 0, t0 = Date.now();
+    var boxes = {};   /* 프레임 → [사람별 상자 px] */
+    boxes[s.fr] = s.people.map(function (p) { return p.b0.slice(); });
+    var bg = await call('mk_trackBegin', { from: s.from });
+    if (!bg.ok) { s.running = false; trkPaintBox(); trkRead.textContent = trkErr(bg); return; }
+    var lostMax = 0;
+    try {
+      var dirs = [fwd, back];
+      for (var d = 0; d < 2 && !s.stop && !failMsg; d++) {
+        var st = s.people.map(function (p) { return { b: p.b0.slice(), ref: s.gray, refB: p.b0.slice(), tk: null, lost: 0 }; });
+        for (var i = 0; i < dirs[d].length; i++) {
+          if (s.stop) break;
+          var g = await trkGrab(dirs[d][i], s.tpf, prevPath);
+          prevPath = g.path || '';
+          if (!g.gray) { failMsg = trkErr(g); break; }
+          if (g.gray.w !== s.aw || g.gray.h !== s.ah) { failMsg = TRK_ERR.pixels; break; }
+          var dets = hideFaces(s.aw, s.ah), got = hideMatch(st.map(function (x) { return x.b; }), dets), cur = [];
+          for (var k = 0; k < st.length; k++) {
+            var q = st[k], size = q.b[2] - q.b[0];
+            if (got[k] !== undefined) {
+              var nb = dets[got[k]].b, a = 0.65;   /* 얼굴 찾기 흔들림을 조금 눌러 줌 */
+              q.b = [q.b[0] + (nb[0] - q.b[0]) * a, q.b[1] + (nb[1] - q.b[1]) * a, q.b[2] + (nb[2] - q.b[2]) * a, q.b[3] + (nb[3] - q.b[3]) * a];
+              q.ref = g.gray; q.refB = q.b.slice(); q.tk = null; q.lost = 0;
+            } else {
+              /* 얼굴을 못 찾음 (옆모습·가림) → 마지막으로 찾은 화면에서부터 무늬로 따라감 */
+              if (!q.tk) { try { q.tk = new TRK.Tracker(q.ref, boxPoly(q.refB), { model: 'similarity' }); } catch (e) { q.tk = null; } }
+              var r = q.tk ? q.tk.step(g.gray) : null;
+              if (r && r.ok) q.b = polyBox(r.corners, size * Math.max(0.8, Math.min(1.25, r.scale || 1)));
+              q.lost++; lostMax = Math.max(lostMax, q.lost);
+            }
+            cur.push(q.b.slice());
+          }
+          boxes[dirs[d][i]] = cur;
+          doneN++;
+          hideDraw(s, trkWork, cur);
+          trkProg.style.width = (100 * doneN / Math.max(1, total)).toFixed(1) + '%';
+          var left = (Date.now() - t0) / doneN * (total - doneN) / 1000;
+          trkRead.textContent = doneN + ' / ' + total + '프레임 · 약 ' + Math.max(1, Math.round(left)) + '초 남음';
+        }
+      }
+    } finally {
+      await call('mk_trackEnd', { del: prevPath });
+    }
+    var frames = Object.keys(boxes).map(Number).sort(function (a, b) { return a - b; });
+    if (frames.length < 2) {
+      s.running = false; trkPaintBox(); hideDraw(s);
+      trkRead.textContent = failMsg || (s.stop ? '중지했어요' : '따라가지 못했어요');
+      return;
+    }
+    var stopped = s.stop;
+    trkClose(); paintTrk();
+    await hideApply(s, frames, boxes, (stopped ? ' · 중지한 곳까지만' : '') + (failMsg ? ' · ' + failMsg : ''));
+  }
+  /* 상자 목록 → 자르기 키프레임 (% · 클립 시작 기준 프레임), 같은 값이 이어지는 키는 줄임 */
+  function hideSimplify(keys, tol) {
+    if (keys.length <= 2) return keys;
+    var keep = new Array(keys.length), stack = [[0, keys.length - 1]];
+    keep[0] = keep[keys.length - 1] = true;
+    while (stack.length) {
+      var seg = stack.pop(), a = seg[0], b = seg[1], best = -1, bd = tol;
+      for (var i = a + 1; i < b; i++) {
+        var t = (keys[i][0] - keys[a][0]) / Math.max(1e-9, keys[b][0] - keys[a][0]);
+        var v = keys[a][1] + (keys[b][1] - keys[a][1]) * t, dd = Math.abs(keys[i][1] - v);
+        if (dd > bd) { bd = dd; best = i; }
+      }
+      if (best > 0) { keep[best] = true; stack.push([a, best], [best, b]); }
+    }
+    return keys.filter(function (k, i) { return keep[i]; });
+  }
+  async function hideApply(s, frames, boxes, tail) {
+    var t = hideOpt(), W = s.aw, H = s.ah, m = (t.hideMargin || 0) / 100, people = [];
+    var win = Math.max(0, Math.round((t.smooth || 0) / 20));   /* 부드럽게 (트래킹 공통 값) → 앞뒤 몇 프레임 평균 */
+    s.people.forEach(function (p, pi) {
+      if (!p.hide) return;
+      var raw = frames.map(function (fr) { return boxes[fr][pi]; });
+      var reg = raw.map(function (b, i) {
+        var acc = [0, 0, 0, 0], n = 0;
+        for (var j = Math.max(0, i - win); j <= Math.min(raw.length - 1, i + win); j++) { for (var k = 0; k < 4; k++) acc[k] += raw[j][k]; n++; }
+        b = acc.map(function (v) { return v / n; });
+        var fw = b[2] - b[0], fh = b[3] - b[1], cx = (b[0] + b[2]) / 2, x0, y0, x1, y1;
+        if (t.hideWhat === 'body') { var bw = fw * 2.4; x0 = cx - bw / 2; x1 = cx + bw / 2; y0 = b[1] - fh * 0.15; y1 = b[1] + fh * 4.6; }
+        else { x0 = b[0]; x1 = b[2]; y0 = b[1] - fh * 0.08; y1 = b[3] + fh * 0.05; }
+        var mx = (x1 - x0) * m, my = (y1 - y0) * m;
+        return [Math.max(0, (x0 - mx) / W), Math.max(0, (y0 - my) / H), Math.min(1, (x1 + mx) / W), Math.min(1, (y1 + my) / H)];
+      });
+      var kf = frames.map(function (fr) { return r4(fr - s.f0); });
+      function side(fn) { return hideSimplify(reg.map(function (r, i) { return [kf[i], Math.round(fn(r) * 10000) / 100]; }), 0.25); }
+      people.push({ L: side(function (r) { return r[0]; }), T: side(function (r) { return r[1]; }), R: side(function (r) { return 1 - r[2]; }), B: side(function (r) { return 1 - r[3]; }) });
+    });
+    if (!people.length) return status(LL('가릴 사람을 하나 이상 골라 주세요', 'Pick at least one person to hide'), 'warn');
+    status(LL('가림 레이어를 넣는 중…', 'Adding hide layers…'));
+    var r = await call('mk_hideApply', { t: s.clip.t, range: [s.f0 * s.tpf, (s.f1 + 1) * s.tpf], people: people, how: t.hideHow, amount: t.hideAmt, feather: t.hideFeather });
+    if (!r.ok) return status(r.err === 'noadjust' ? LL('프로젝트에 조정 레이어가 없어요 → 프로젝트 패널 › 새 항목 › 조정 레이어를 한 번 만들어 주세요', 'No adjustment layer in the project → create one via Project panel › New Item › Adjustment Layer') : trkErr(r), 'err');
+    var nk = people.reduce(function (a, p) { return a + p.L.length + p.T.length + p.R.length + p.B.length; }, 0);
+    status('✓ ' + LL(r.done + '명 가리기 · V' + r.tracks.join(', V') + ' 트랙 · 키프레임 ' + nk + '개', 'Hid ' + r.done + ' · track V' + r.tracks.join(', V') + ' · ' + nk + ' keyframes') + (r.fails && r.fails.length ? LL(' · 실패 ', ' · failed ') + r.fails.join(', ') : '') + (tail || ''),
+      r.fails && r.fails.length ? 'warn' : 'ok');
+  }
+
   /* ----- 추적 실행 ----- */
   trkGo.addEventListener('click', async function () {
     var s = trkSes; if (!s) return;
     if (s.running) { s.stop = true; return; }
+    if (s.mode === 'hide') return hideRun(s);
     if (!trkPolyOk(s)) return;
     var model = s.mode === 'pin' ? 'homography' : 'similarity';
     var probe = new TRK.Tracker(s.gray, s.poly, { model: model });

@@ -562,3 +562,11 @@ body.vbar .miniDur { display: none; }
 .emTip .anim { width: 88px; height: 88px; margin: 0 auto 2px; display: flex; align-items: center; justify-content: center; }
 .emTip .anim canvas, .emTip .anim svg { width: 88px !important; height: 88px !important; }
 .emTip i { display: block; font-style: normal; font-size: 10.5px; color: #9fb7e8; margin: 1px 0; }
+
+/* ---------- v1.7.7: 트래킹 › 사람 가리기 ---------- */
+#trkHideOpts { display: none; }
+body.trkHide #trkHideOpts { display: block; }
+body.trkHide .trkCard, body.trkHide #tab-track > p.note:not(#trkHideNote) { display: none; }
+#trkHideNote { display: none; }
+body.trkHide #trkHideNote { display: block; }
+#trkMode button { padding-left: 2px; padding-right: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
